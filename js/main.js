@@ -10,6 +10,7 @@
 
   // ---- Config ----
   var ADMIN_EMAIL = "ad.brightpinesolutions@outlook.com";
+  var WHATSAPP_NUMBER = "919092585971"; // admin number, country code + number, no "+"
 
   // ---- Mobile nav toggle ----
   var toggle = document.getElementById("navToggle");
@@ -143,9 +144,12 @@
 
     var rows = [
       ["Name", data.name],
+      ["Company", data.company || "—"],
+      ["Phone", data.phone],
       ["Email", data.email],
-      ["Phone", data.phone || "—"],
-      ["Project", data.service || "—"]
+      ["Industry", data.industry || "—"],
+      ["Service", data.service],
+      ["Budget", data.budget || "—"]
     ];
     var labelW = rows.reduce(function (m, r) { return Math.max(m, r[0].length); }, 0);
     function field(label, value) {
@@ -173,28 +177,46 @@
     return lines.join("\n");
   }
 
+  // Read + validate the enquiry form. Returns the data object, or null after
+  // showing the reason in the form note.
+  function readEnquiry() {
+    var data = {
+      name: form.name.value.trim(),
+      company: form.company.value.trim(),
+      phone: form.phone.value.trim(),
+      email: form.email.value.trim(),
+      industry: form.industry.value,
+      service: form.service.value,
+      message: form.message.value.trim(),
+      budget: form.budget.value
+    };
+    if (!data.name || !data.phone || !data.email || !data.service || !data.message) {
+      setNote("Please fill in your name, phone, email, required service and project description.", "err");
+      return null;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
+      setNote("Please enter a valid email address.", "err");
+      return null;
+    }
+    // Indian mobile (optionally with +91 / 91 / 0) or any 10–13 digit international number.
+    var digits = data.phone.replace(/[\s\-().]/g, "");
+    if (!/^(\+?91|0)?[6-9]\d{9}$/.test(digits) && !/^\+\d{10,13}$/.test(digits)) {
+      setNote("Please enter a valid phone number, e.g. +91 98765 43210.", "err");
+      return null;
+    }
+    return data;
+  }
+
   if (form && note) {
     form.addEventListener("submit", function (e) {
       e.preventDefault();
-      var data = {
-        name: form.name.value.trim(),
-        email: form.email.value.trim(),
-        phone: form.phone.value.trim(),
-        service: form.service.value,
-        message: form.message.value.trim()
-      };
+      var data = readEnquiry();
+      if (!data) return;
 
-      if (!data.name || !data.email || !data.message) {
-        return setNote("Please fill in your name, email and project details.", "err");
-      }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
-        return setNote("Please enter a valid email address.", "err");
-      }
-
-      // Persist the enquiry to the server (data/customer.json). This is the
-      // record of who enquired; it works only when the site is served by
-      // server.js over http(s) — opening index.html via file:// has no API.
-      // keepalive lets the request survive the mailto: handoff to the mail app.
+      // Best-effort: also record the enquiry via server.js (data/customer.json).
+      // This only exists when the site is run with "node server.js"; on a static
+      // host (e.g. GitHub Pages) the call fails and the mailto: below is the
+      // real delivery route. keepalive lets it survive the mailto: handoff.
       var hasApi = /^https?:$/.test(window.location.protocol);
       if (hasApi) {
         fetch("/api/customers", {
@@ -202,24 +224,43 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(data),
           keepalive: true
-        }).catch(function () { /* best-effort; the mailto: below is the fallback */ });
+        }).catch(function () { /* best-effort */ });
       }
 
-      var subject = "New Project Enquiry from " + data.name +
-        (data.service ? " — " + data.service : "");
-      var body = buildEnquiryBody(data);
-
+      var subject = "New Project Enquiry from " + data.name + " — " + data.service;
       var mailto = "mailto:" + ADMIN_EMAIL +
         "?subject=" + encodeURIComponent(subject) +
-        "&body=" + encodeURIComponent(body);
+        "&body=" + encodeURIComponent(buildEnquiryBody(data));
 
       // Open the visitor's default email application with everything pre-filled.
       window.location.href = mailto;
 
-      setNote("Thanks, " + data.name + " — your enquiry has been saved. Your email app should open so you " +
-        "can also send it directly; if nothing opens, email us at " + ADMIN_EMAIL + ".", "ok");
-      form.reset();
+      setNote("Thanks, " + data.name + " — your email app should now open with your enquiry ready. " +
+        "Please press Send there to deliver it. If nothing opens, email us at " + ADMIN_EMAIL +
+        " or use the WhatsApp button.", "ok");
     });
+
+    var waBtn = document.getElementById("whatsappBtn");
+    if (waBtn) {
+      waBtn.addEventListener("click", function () {
+        var data = readEnquiry();
+        if (!data) return;
+        var text = [
+          "*New Project Enquiry — BrightPine Solutions*",
+          "Name: " + data.name,
+          "Company: " + (data.company || "-"),
+          "Phone: " + data.phone,
+          "Email: " + data.email,
+          "Industry: " + (data.industry || "-"),
+          "Service: " + data.service,
+          "Budget: " + (data.budget || "-"),
+          "",
+          data.message
+        ].join("\n");
+        window.open("https://wa.me/" + WHATSAPP_NUMBER + "?text=" + encodeURIComponent(text), "_blank", "noopener");
+        setNote("WhatsApp is opening with your enquiry ready. Please press Send there to deliver it.", "ok");
+      });
+    }
   }
 
   // ---- Customer reviews ----

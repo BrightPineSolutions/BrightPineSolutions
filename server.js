@@ -134,17 +134,24 @@ function handlePostCustomer(req, res) {
     const name = (data.name || "").toString().trim();
     const email = (data.email || "").toString().trim();
     const phone = (data.phone || "").toString().trim();
+    const company = (data.company || "").toString().trim();
+    const industry = (data.industry || "").toString().trim();
+    const budget = (data.budget || "").toString().trim();
     const service = (data.service || "").toString().trim();
     const message = (data.message || "").toString().trim();
 
     if (!name) return sendJson(res, 400, { message: "Name is required." });
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return sendJson(res, 400, { message: "A valid email is required." });
+    if (!phone) return sendJson(res, 400, { message: "Phone number is required." });
     if (!message) return sendJson(res, 400, { message: "Project details are required." });
 
     const customer = {
       name: name.slice(0, 80),
       email: email.slice(0, 120),
       phone: phone.slice(0, 40),
+      company: company.slice(0, 120),
+      industry: industry.slice(0, 80),
+      budget: budget.slice(0, 60),
       service: service.slice(0, 80),
       message: message.slice(0, 2000),
       createdUtc: new Date().toISOString()

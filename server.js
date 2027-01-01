@@ -174,7 +174,10 @@ function serveStatic(req, res) {
   let urlPath = decodeURIComponent(req.url.split("?")[0]);
   if (urlPath === "/") urlPath = "/index.html";
 
-  const filePath = path.normalize(path.join(ROOT, urlPath));
+  if (urlPath.endsWith("/")) urlPath += "index.html";
+  let filePath = path.normalize(path.join(ROOT, urlPath));
+  // "/portfolio/demo-projects" (no trailing slash) -> its index.html
+  if (!path.extname(filePath) && fs.existsSync(path.join(filePath, "index.html"))) filePath = path.join(filePath, "index.html");
   // Block path traversal outside ROOT.
   if (!filePath.startsWith(ROOT)) {
     res.writeHead(403); return res.end("Forbidden");

@@ -30,6 +30,39 @@
     });
   }
 
+  // ---- Portfolio dropdown (click/tap; desktop also opens on hover via CSS) ----
+  var drops = document.querySelectorAll(".nav-drop");
+  function closeDrops(except) {
+    drops.forEach(function (d) {
+      if (d === except) return;
+      d.classList.remove("open");
+      var b = d.querySelector(".nav-drop-btn");
+      if (b) b.setAttribute("aria-expanded", "false");
+    });
+  }
+  drops.forEach(function (d) {
+    var top = d.querySelector(".nav-drop-btn");
+    top.addEventListener("click", function (e) {
+      e.stopPropagation();
+      closeDrops(d);
+      var open = d.classList.toggle("open");
+      top.setAttribute("aria-expanded", open ? "true" : "false");
+    });
+    d.querySelectorAll(".nav-panel a").forEach(function (a) {
+      a.addEventListener("click", function () { closeDrops(null); });
+    });
+  });
+  document.addEventListener("click", function (e) { if (!e.target.closest(".nav-drop")) closeDrops(null); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeDrops(null); });
+
+  // ---- Service cards: "Ask about ..." pre-selects that service in the enquiry form ----
+  document.querySelectorAll("[data-service]").forEach(function (a) {
+    a.addEventListener("click", function () {
+      var sel = document.getElementById("service");
+      if (sel) sel.value = a.getAttribute("data-service");
+    });
+  });
+
   // ---- Footer year ----
   var yearEl = document.getElementById("year");
   if (yearEl) yearEl.textContent = new Date().getFullYear();
@@ -213,12 +246,34 @@
       var data = readEnquiry();
       if (!data) return;
 
-      // Best-effort: also record the enquiry via server.js (data/customer.json).
-      // This only exists when the site is run with "node server.js"; on a static
-      // host (e.g. GitHub Pages) the call fails and the mailto: below is the
-      // real delivery route. keepalive lets it survive the mailto: handoff.
-      var hasApi = /^https?:$/.test(window.location.protocol);
-      if (hasApi) {
+      // Option A — a real form endpoint (e.g. Formspree) set in the form's
+      // data-endpoint attribute: the enquiry is POSTed, and the success message
+      // is shown ONLY if the service confirms it received the enquiry.
+      var endpoint = form.getAttribute("data-endpoint");
+      if (endpoint) {
+        submitBtn.disabled = true;
+        var label = submitBtn.textContent;
+        submitBtn.textContent = "Sending...";
+        setNote("Sending your enquiry...", "");
+        fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "Accept": "application/json" },
+          body: JSON.stringify(data)
+        }).then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          form.reset();
+          setNote("Thank you, " + data.name + ". We have received your enquiry and will contact you soon.", "ok");
+        }).catch(function () {
+          setNote("Sorry, we could not send your enquiry. Please try again, or contact us on WhatsApp (+91 90925 85971) or at " + ADMIN_EMAIL + ".", "err");
+        }).then(function () { submitBtn.disabled = false; submitBtn.textContent = label; });
+        return;
+      }
+
+      // Option B — no endpoint configured: open the visitor's email app with the
+      // enquiry ready to send. We cannot know whether they press Send, so the
+      // message says exactly that. (Also saved to data/customer.json when the
+      // site is run with "node server.js".)
+      if (/^https?:$/.test(window.location.protocol)) {
         fetch("/api/customers", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -226,18 +281,12 @@
           keepalive: true
         }).catch(function () { /* best-effort */ });
       }
-
       var subject = "New Project Enquiry from " + data.name + " — " + data.service;
-      var mailto = "mailto:" + ADMIN_EMAIL +
+      window.location.href = "mailto:" + ADMIN_EMAIL +
         "?subject=" + encodeURIComponent(subject) +
         "&body=" + encodeURIComponent(buildEnquiryBody(data));
-
-      // Open the visitor's default email application with everything pre-filled.
-      window.location.href = mailto;
-
-      setNote("Thanks, " + data.name + " — your email app should now open with your enquiry ready. " +
-        "Please press Send there to deliver it. If nothing opens, email us at " + ADMIN_EMAIL +
-        " or use the WhatsApp button.", "ok");
+      setNote("Your email app should now open with your enquiry ready. Please press Send there to deliver it. " +
+        "If nothing opens, email us at " + ADMIN_EMAIL + " or use the WhatsApp button.", "ok");
     });
 
     var waBtn = document.getElementById("whatsappBtn");
